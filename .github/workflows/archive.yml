@@ -5,18 +5,45 @@ on:
     - cron: '0 * * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   archive:
     runs-on: ubuntu-latest
+
     steps:
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
-          python-version: '3.10'
+          python-version: '3.12'
 
       - name: Install dependencies
-        run: pip install savepagenow
+        run: python -m pip install --upgrade savepagenow
 
       - name: Archive Scratch profile
+        env:
+          TARGET_URL: https://scratch.mit.edu/users/VikaILoveDota2/
         run: |
-          python -c "import savepagenow; print(savepagenow.capture('https://scratch.mit.edu/users/VikaILoveDota2/'))"
+          python - <<'PY'
+          import os
+          import savepagenow
+
+          target = os.environ["TARGET_URL"]
+
+          archive_url, is_new = savepagenow.capture_or_cache(target)
+
+          if not archive_url.startswith("https://web.archive.org/web/"):
+              raise RuntimeError(f"Invalid archive URL: {archive_url}")
+
+          if is_new:
+              status = "NEW SNAPSHOT CREATED"
+          else:
+              status = "EXISTING SNAPSHOT RETURNED (no new capture)"
+
+          print(status)
+          print(archive_url)
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"## Archive result\n\n**{status}**\n\n{archive_url}\n")
+          PY
