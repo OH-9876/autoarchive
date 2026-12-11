@@ -5,9 +5,6 @@ on:
     - cron: '0 * * * *'
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
   archive:
     runs-on: ubuntu-latest
@@ -19,7 +16,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: python -m pip install --upgrade savepagenow
+        run: pip install --upgrade savepagenow
 
       - name: Archive Scratch profile
         env:
@@ -28,22 +25,23 @@ jobs:
           python - <<'PY'
           import os
           import savepagenow
+          from savepagenow.exceptions import CachedPage
 
           target = os.environ["TARGET_URL"]
 
-          archive_url, is_new = savepagenow.capture_or_cache(target)
+          try:
+              archive_url = savepagenow.capture(target)
+          except CachedPage as error:
+              print("NO NEW SNAPSHOT: Archive.org returned a cached page.")
+              print(error)
+              raise
 
           if not archive_url.startswith("https://web.archive.org/web/"):
-              raise RuntimeError(f"Invalid archive URL: {archive_url}")
+              raise RuntimeError(f"Unexpected response: {archive_url}")
 
-          if is_new:
-              status = "NEW SNAPSHOT CREATED"
-          else:
-              status = "EXISTING SNAPSHOT RETURNED (no new capture)"
-
-          print(status)
+          print("NEW SNAPSHOT CREATED:")
           print(archive_url)
 
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-              f.write(f"## Archive result\n\n**{status}**\n\n{archive_url}\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(f"## New Archive.org snapshot\n\n{archive_url}\n")
           PY
