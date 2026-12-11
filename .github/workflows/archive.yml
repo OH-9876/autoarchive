@@ -163,6 +163,8 @@ jobs:
                       <a href="profile.html">Open saved HTML</a>
                       <a href="screenshot.png">View screenshot</a>
                       <a href="metadata.json">Metadata</a>
+                      <a href="profile.html" download>Download HTML snapshot</a>
+                      <a href="screenshot.png" download>Download screenshot</a>
                   </p>
                   <h2>Captured profile</h2>
                   <img src="screenshot.png" alt="Captured Scratch profile">
