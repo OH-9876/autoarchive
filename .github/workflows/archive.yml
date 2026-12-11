@@ -15,33 +15,28 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install dependencies
-        run: pip install --upgrade savepagenow
+      - name: Install savepagenow
+        run: python -m pip install --upgrade savepagenow
 
       - name: Archive Scratch profile
-        env:
-          TARGET_URL: https://scratch.mit.edu/users/VikaILoveDota2/
         run: |
           python - <<'PY'
-          import os
           import savepagenow
-          from savepagenow.exceptions import CachedPage
 
-          target = os.environ["TARGET_URL"]
+          target = "https://scratch.mit.edu/users/VikaILoveDota2/"
+
+          print("REQUESTING CAPTURE")
 
           try:
               archive_url = savepagenow.capture(target)
-          except CachedPage as error:
-              print("NO NEW SNAPSHOT: Archive.org returned a cached page.")
+          except savepagenow.CachedPage as error:
+              print("No new snapshot was created.")
               print(error)
-              raise
+              raise SystemExit(1)
 
-          if not archive_url.startswith("https://web.archive.org/web/"):
-              raise RuntimeError(f"Unexpected response: {archive_url}")
-
-          print("NEW SNAPSHOT CREATED:")
+          print("NEW SNAPSHOT:")
           print(archive_url)
 
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              summary.write(f"## New Archive.org snapshot\n\n{archive_url}\n")
+          with open(__import__("os").environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"## Archive result\n\n{archive_url}\n")
           PY
