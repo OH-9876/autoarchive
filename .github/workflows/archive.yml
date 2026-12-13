@@ -2,7 +2,7 @@ name: autoarchive
 
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '7,37 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -36,7 +36,7 @@ jobs:
           pip install playwright
           python -m playwright install --with-deps chromium
 
-      - name: Capture Scratch profile
+      - name: Capture Scratch profiles
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -47,92 +47,119 @@ jobs:
 
           from playwright.sync_api import sync_playwright
 
-          username = "VikaILoveDota2"
-          url = f"https://scratch.mit.edu/users/{username}/"
+          usernames = [
+              "VikaILoveDota2",
+              "leshrack",
+              "VikaILoveDota2ALT",
+          ]
+
+          def gha_escape(value):
+              return (
+                  str(value)
+                  .replace("%", "%25")
+                  .replace("\r", "%0D")
+                  .replace("\n", "%0A")
+              )
 
           site = Path("_site")
-          site.mkdir(exist_ok=True)
+          site.mkdir(parents=True, exist_ok=True)
 
-          timestamp = datetime.now(timezone.utc).strftime(
-              "%Y-%m-%d %H:%M:%S UTC"
-          )
-
-          print("Opening Scratch profile...")
+          successful = []
+          failed = []
 
           with sync_playwright() as p:
               browser = p.chromium.launch()
-              page = browser.new_page(
-                  viewport={"width": 1440, "height": 1000}
-              )
 
-              response = page.goto(
-                  url,
-                  wait_until="domcontentloaded",
-                  timeout=60000
-              )
+              try:
+                  for username in usernames:
 
-              status = response.status if response else None
-              print("HTTP status:", status)
+                      if not re.fullmatch(r"[A-Za-z0-9_-]+", username):
+                          failed.append(username)
+                          print(
+                              f"::error title=FAILED ARCHIVE::{username}: Invalid username"
+                          )
+                          continue
 
-              if status is not None and status >= 400:
-                  raise RuntimeError(
-                      f"Scratch returned HTTP {status}"
-                  )
+                      url = f"https://scratch.mit.edu/users/{username}/"
+                      user_site = site / username
+                      user_site.mkdir(parents=True, exist_ok=True)
 
-              print("Waiting for JavaScript...")
-              page.wait_for_timeout(12000)
+                      page = browser.new_page(
+                          viewport={"width": 1440, "height": 1000}
+                      )
 
-              page.screenshot(
-                  path=str(site / "screenshot.png"),
-                  full_page=True
-              )
+                      try:
+                          print(f"Opening {username}...")
 
-              # Freeze the rendered DOM rather than running Scratch scripts
-              # again when someone opens the saved HTML.
-              page.evaluate("""() => {
-                  document.querySelectorAll('script').forEach(
-                      element => element.remove()
-                  );
+                          response = page.goto(
+                              url,
+                              wait_until="domcontentloaded",
+                              timeout=60000
+                          )
 
-                  document.querySelectorAll('*').forEach(element => {
-                      [...element.attributes].forEach(attribute => {
-                          if (attribute.name.toLowerCase().startsWith('on')) {
-                              element.removeAttribute(attribute.name);
+                          status = response.status if response else None
+                          print(f"HTTP status for {username}: {status}")
+
+                          if status is None or status >= 400:
+                              raise RuntimeError(
+                                  f"Scratch returned HTTP {status}"
+                              )
+
+                          print(f"Waiting for {username} to load...")
+                          page.wait_for_timeout(12000)
+
+                          timestamp = datetime.now(
+                              timezone.utc
+                          ).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+                          page.screenshot(
+                              path=str(user_site / "screenshot.png"),
+                              full_page=True
+                          )
+
+                          page.evaluate("""() => {
+                              document.querySelectorAll('script').forEach(
+                                  element => element.remove()
+                              );
+
+                              document.querySelectorAll('*').forEach(element => {
+                                  [...element.attributes].forEach(attribute => {
+                                      if (attribute.name.toLowerCase().startsWith('on')) {
+                                          element.removeAttribute(attribute.name);
+                                      }
+                                  });
+                              });
+
+                              const base = document.createElement('base');
+                              base.href = 'https://scratch.mit.edu/';
+                              document.head.prepend(base);
+                          }""")
+
+                          saved_html = page.content()
+
+                          (user_site / "profile.html").write_text(
+                              saved_html,
+                              encoding="utf-8"
+                          )
+
+                          metadata = {
+                              "username": username,
+                              "source": url,
+                              "captured_at": timestamp,
+                              "http_status": status
                           }
-                      });
-                  });
 
-                  const base = document.createElement('base');
-                  base.href = 'https://scratch.mit.edu/';
-                  document.head.prepend(base);
-              }""")
+                          (user_site / "metadata.json").write_text(
+                              json.dumps(metadata, indent=2),
+                              encoding="utf-8"
+                          )
 
-              saved_html = page.content()
-              browser.close()
-
-          (site / "profile.html").write_text(
-              saved_html,
-              encoding="utf-8"
-          )
-
-          metadata = {
-              "username": username,
-              "source": url,
-              "captured_at": timestamp,
-              "http_status": status
-          }
-
-          (site / "metadata.json").write_text(
-              json.dumps(metadata, indent=2),
-              encoding="utf-8"
-          )
-
-          index = f"""<!DOCTYPE html> #THERE IS NOTHING YOU CAN DO
+                          index = f"""<!DOCTYPE html>
           <html>
           <head>
               <meta charset="UTF-8">
               <meta name="viewport" content="width=device-width, initial-scale=1">
-              <title>Scratch Profile Archive</title>
+              <title>{html.escape(username)} Archive</title>
               <style>
                   body {{
                       font-family: Arial, sans-serif;
@@ -157,34 +184,104 @@ jobs:
           </head>
           <body>
               <section>
-                  <h1>Scratch Profile Archive</h1>
+                  <h1>{html.escape(username)} Archive</h1>
                   <p>Captured: {html.escape(timestamp)}</p>
                   <p>
                       <a href="profile.html">Open saved HTML</a>
                       <a href="screenshot.png">View screenshot</a>
                       <a href="metadata.json">Metadata</a>
-                      <a href="profile.html" download>Download HTML snapshot</a>
+                      <a href="profile.html" download>Download HTML</a>
                       <a href="screenshot.png" download>Download screenshot</a>
                   </p>
                   <h2>Captured profile</h2>
                   <img src="screenshot.png" alt="Captured Scratch profile">
                   <p>
                       Original page:
-                      <a href="{html.escape(url)}">
-                          {html.escape(url)}
-                      </a>
+                      <a href="{html.escape(url)}">{html.escape(url)}</a>
                   </p>
+                  <p><a href="../">Back to all archives</a></p>
               </section>
           </body>
           </html>
           """
 
+                          (user_site / "index.html").write_text(
+                              index,
+                              encoding="utf-8"
+                          )
+
+                          successful.append(username)
+
+                          print(
+                              f"::notice title=ARCHIVE::{username} archived successfully"
+                          )
+
+                      except Exception as exc:
+                          failed.append(username)
+
+                          print(
+                              f"::error title=FAILED ARCHIVE::{gha_escape(username)}: {gha_escape(exc)}"
+                          )
+
+                          print(f"Capture error for {username}: {exc}")
+
+                      finally:
+                          page.close()
+
+              finally:
+                  browser.close()
+
+          # Create the main archive homepage
+
+          entries = []
+
+          for username in successful:
+              safe_name = html.escape(username)
+              entries.append(
+                  f'<li><a href="{safe_name}/">{safe_name}</a></li>'
+              )
+
+          for username in failed:
+              safe_name = html.escape(username)
+              entries.append(
+                  f'<li>{safe_name} - FAILED ARCHIVE</li>'
+              )
+
+          root_index = f"""<!DOCTYPE html>
+          <html>
+          <head>
+              <meta charset="UTF-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Scratch Archives</title>
+              <style>
+                  body {{
+                      font-family: Arial, sans-serif;
+                      max-width: 900px;
+                      margin: 40px auto;
+                      padding: 20px;
+                  }}
+              </style>
+          </head>
+          <body>
+              <h1>Scratch Profile Archives</h1>
+              <ul>
+                  {''.join(entries)}
+              </ul>
+          </body>
+          </html>
+          """
+
           (site / "index.html").write_text(
-              index,
+              root_index,
               encoding="utf-8"
           )
 
-          print("Capture completed!")
+          print("Successful archives:", successful)
+          print("Failed archives:", failed)
+
+          if not successful:
+              raise RuntimeError("No profiles were successfully archived!")
+
           PY
 
       - name: Upload website
