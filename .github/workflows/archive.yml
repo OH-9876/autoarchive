@@ -188,6 +188,7 @@ jobs:
                   <p>Captured: {html.escape(timestamp)}</p>
                   <p>
                       <a href="profile.html">Open saved HTML</a>
+                      <a href="../projects/{html.escape(username)}/">Archived projects</a>
                       <a href="screenshot.png">View screenshot</a>
                       <a href="metadata.json">Metadata</a>
                       <a href="profile.html" download>Download HTML</a>
@@ -264,6 +265,7 @@ jobs:
           </head>
           <body>
               <h1>Scratch Profile Archives</h1>
+              <p><a href="projects/">Browse archived projects</a></p>
               <ul>
                   {''.join(entries)}
               </ul>
@@ -283,6 +285,9 @@ jobs:
               raise RuntimeError("No profiles were successfully archived!")
 
           PY
+
+      - name: Archive Scratch projects
+        run: python scripts/archive_projects.py
 
       - name: Upload website
         uses: actions/upload-pages-artifact@v4
