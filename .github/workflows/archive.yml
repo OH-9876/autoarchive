@@ -47,12 +47,14 @@ jobs:
 
           from playwright.sync_api import sync_playwright
 
+          # Scratch accounts to archive
           usernames = [
               "VikaILoveDota2",
               "leshrack",
               "VikaILoveDota2ALT",
           ]
 
+          # Matches "See all replies", "See all 11 replies", etc.
           reply_pattern = re.compile(
               r"see\s+all[\s\S]*?repl(?:y|ies)",
               re.IGNORECASE
@@ -139,7 +141,7 @@ jobs:
                               except Exception as exc:
                                   print(f"Could not inspect element: {exc}")
 
-                          # Expand matching reply controls
+                          # Expand visible reply controls
                           print(f"Expanding replies for {username}...")
 
                           expanded = 0
@@ -202,13 +204,72 @@ jobs:
                               timezone.utc
                           ).strftime("%Y-%m-%d %H:%M:%S UTC")
 
-                          # Return to the top before capturing
+                          # Return to the top
                           print(f"Returning {username} to the top...")
 
                           page.evaluate("window.scrollTo(0, 0)")
                           page.wait_for_timeout(1000)
 
-                          # Capture screenshot
+                          # Remove Scratch's navigation bar
+                          print(f"Removing navigation bar for {username}...")
+
+                          navbar_result = page.evaluate("""
+                          () => {
+                              let navbar = document.querySelector('#navigation');
+
+                              // Fallback if Scratch changes the navbar ID
+                              if (!navbar) {
+                                  const candidates = [
+                                      ...document.querySelectorAll(
+                                          'nav, header, [role="navigation"]'
+                                      )
+                                  ];
+
+                                  navbar = candidates.find(element => {
+                                      const text = (
+                                          element.innerText || ''
+                                      ).toLowerCase();
+
+                                      return (
+                                          text.includes('create') &&
+                                          text.includes('explore') &&
+                                          text.includes('ideas')
+                                      );
+                                  });
+                              }
+
+                              if (navbar) {
+                                  const tag = navbar.tagName;
+                                  const id = navbar.id;
+                                  navbar.remove();
+
+                                  return {
+                                      removed: true,
+                                      tag: tag,
+                                      id: id
+                                  };
+                              }
+
+                              return {
+                                  removed: false
+                              };
+                          }
+                          """)
+
+                          if navbar_result["removed"]:
+                              print(
+                                  "Navigation bar removed:",
+                                  navbar_result
+                              )
+                          else:
+                              print(
+                                  "::warning title=NAVBAR NOT FOUND::"
+                                  "Could not locate Scratch navigation bar."
+                              )
+
+                          page.wait_for_timeout(500)
+
+                          # Capture screenshot without navigation bar
                           page.screenshot(
                               path=str(user_site / "screenshot.png"),
                               full_page=True
@@ -246,7 +307,8 @@ jobs:
                               "captured_at": timestamp,
                               "http_status": status,
                               "expanded_reply_threads": expanded,
-                              "remaining_visible_reply_controls": remaining_visible
+                              "remaining_visible_reply_controls": remaining_visible,
+                              "navigation_removed": navbar_result["removed"]
                           }
 
                           (user_site / "metadata.json").write_text(
@@ -254,6 +316,7 @@ jobs:
                               encoding="utf-8"
                           )
 
+                          # Individual profile archive page
                           index = f"""<!DOCTYPE html>
           <html>
           <head>
@@ -332,7 +395,6 @@ jobs:
                   browser.close()
 
           # Create main archive homepage
-
           entries = []
 
           for username in successful:
