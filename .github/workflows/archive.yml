@@ -113,7 +113,7 @@ jobs:
                           print(f"Waiting for {username} to load...")
                           page.wait_for_timeout(12000)
 
-                          # Inspect the actual matching DOM elements
+                          # Inspect matching reply elements
                           print(f"Inspecting reply elements for {username}...")
 
                           matches = page.get_by_text(reply_pattern)
@@ -137,9 +137,7 @@ jobs:
                                   )
 
                               except Exception as exc:
-                                  print(
-                                      f"Could not inspect element {i + 1}: {exc}"
-                                  )
+                                  print(f"Could not inspect element: {exc}")
 
                           # Expand matching reply controls
                           print(f"Expanding replies for {username}...")
@@ -174,9 +172,7 @@ jobs:
                                   expanded += 1
 
                               except Exception as exc:
-                                  print(
-                                      f"Could not expand reply: {exc}"
-                                  )
+                                  print(f"Could not expand reply: {exc}")
                                   break
 
                           remaining = page.get_by_text(reply_pattern)
@@ -205,6 +201,12 @@ jobs:
                           timestamp = datetime.now(
                               timezone.utc
                           ).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+                          # Return to the top before capturing
+                          print(f"Returning {username} to the top...")
+
+                          page.evaluate("window.scrollTo(0, 0)")
+                          page.wait_for_timeout(1000)
 
                           # Capture screenshot
                           page.screenshot(
@@ -329,7 +331,8 @@ jobs:
               finally:
                   browser.close()
 
-          # Main archive homepage
+          # Create main archive homepage
+
           entries = []
 
           for username in successful:
