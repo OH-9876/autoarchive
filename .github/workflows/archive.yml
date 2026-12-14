@@ -53,6 +53,11 @@ jobs:
               "VikaILoveDota2ALT",
           ]
 
+          reply_pattern = re.compile(
+              r"see\s+all[\s\S]*?repl(?:y|ies)",
+              re.IGNORECASE
+          )
+
           def gha_escape(value):
               return (
                   str(value)
@@ -108,20 +113,43 @@ jobs:
                           print(f"Waiting for {username} to load...")
                           page.wait_for_timeout(12000)
 
-                          # Expand loaded profile comment reply threads
+                          # Inspect the actual matching DOM elements
+                          print(f"Inspecting reply elements for {username}...")
+
+                          matches = page.get_by_text(reply_pattern)
+
+                          for i in range(matches.count()):
+                              try:
+                                  details = matches.nth(i).evaluate("""
+                                      el => ({
+                                          tag: el.tagName,
+                                          role: el.getAttribute('role'),
+                                          text: el.innerText,
+                                          parent: el.parentElement
+                                              ? el.parentElement.outerHTML.slice(0, 600)
+                                              : null
+                                      })
+                                  """)
+
+                                  print(
+                                      f"REPLY ELEMENT {i + 1}: "
+                                      + json.dumps(details, indent=2)
+                                  )
+
+                              except Exception as exc:
+                                  print(
+                                      f"Could not inspect element {i + 1}: {exc}"
+                                  )
+
+                          # Expand matching reply controls
                           print(f"Expanding replies for {username}...")
 
                           expanded = 0
                           max_expansions = 100
 
                           while expanded < max_expansions:
-                              matches = page.get_by_text(
-                                  re.compile(
-                                      r"see all replies",
-                                      re.IGNORECASE
-                                  )
-                              )
 
+                              matches = page.get_by_text(reply_pattern)
                               target = None
 
                               for i in range(matches.count()):
@@ -147,15 +175,30 @@ jobs:
 
                               except Exception as exc:
                                   print(
-                                      f"Could not expand a reply for "
-                                      f"{username}: {exc}"
+                                      f"Could not expand reply: {exc}"
                                   )
                                   break
+
+                          remaining = page.get_by_text(reply_pattern)
+                          remaining_visible = 0
+
+                          for i in range(remaining.count()):
+                              try:
+                                  if remaining.nth(i).is_visible():
+                                      remaining_visible += 1
+                              except Exception:
+                                  pass
 
                           print(
                               f"Expanded {expanded} reply threads "
                               f"for {username}."
                           )
+
+                          if remaining_visible:
+                              print(
+                                  f"::warning title=REPLIES REMAIN::{username}: "
+                                  f"{remaining_visible} visible reply controls remain."
+                              )
 
                           page.wait_for_timeout(1000)
 
@@ -163,13 +206,13 @@ jobs:
                               timezone.utc
                           ).strftime("%Y-%m-%d %H:%M:%S UTC")
 
-                          # Capture the profile after expanding replies
+                          # Capture screenshot
                           page.screenshot(
                               path=str(user_site / "screenshot.png"),
                               full_page=True
                           )
 
-                          # Save the rendered page DOM
+                          # Save rendered DOM
                           page.evaluate("""() => {
                               document.querySelectorAll('script').forEach(
                                   element => element.remove()
@@ -200,7 +243,8 @@ jobs:
                               "source": url,
                               "captured_at": timestamp,
                               "http_status": status,
-                              "expanded_reply_threads": expanded
+                              "expanded_reply_threads": expanded,
+                              "remaining_visible_reply_controls": remaining_visible
                           }
 
                           (user_site / "metadata.json").write_text(
@@ -208,7 +252,6 @@ jobs:
                               encoding="utf-8"
                           )
 
-                          # Individual user archive homepage
                           index = f"""<!DOCTYPE html>
           <html>
           <head>
@@ -276,10 +319,9 @@ jobs:
                           failed.append(username)
 
                           print(
-                              f"::error title=FAILED ARCHIVE::{gha_escape(username)}: {gha_escape(exc)}"
+                              f"::error title=FAILED ARCHIVE::{gha_escape(username)}: "
+                              f"{gha_escape(exc)}"
                           )
-
-                          print(f"Capture error for {username}: {exc}")
 
                       finally:
                           page.close()
@@ -287,8 +329,7 @@ jobs:
               finally:
                   browser.close()
 
-          # Create the main archive homepage
-
+          # Main archive homepage
           entries = []
 
           for username in successful:
