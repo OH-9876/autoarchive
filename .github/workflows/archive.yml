@@ -52,9 +52,10 @@ jobs:
               "VikaILoveDota2",
               "leshrack",
               "VikaILoveDota2ALT",
+              "leshrackALT",
           ]
 
-          # Matches "See all replies", "See all 11 replies", etc.
+          #get out of my goddamn code
           reply_pattern = re.compile(
               r"see\s+all[\s\S]*?repl(?:y|ies)",
               re.IGNORECASE
