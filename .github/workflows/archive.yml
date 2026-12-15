@@ -2,7 +2,7 @@ name: autoarchive
 
 on:
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '0 12 * * *'
   workflow_dispatch:
 
 permissions:
@@ -50,9 +50,7 @@ jobs:
           # Scratch accounts to archive
           usernames = [
               "VikaILoveDota2",
-              "leshrack",
               "VikaILoveDota2ALT",
-              "leshrackALT",
           ]
 
           #get out of my goddamn code
